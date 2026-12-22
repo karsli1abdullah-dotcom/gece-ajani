@@ -1,0 +1,81 @@
+name: Gece Ajani
+
+on:
+  schedule:
+    # Her sabah Türkiye saati ile 07:00'de çalışır (UTC 04:00)
+    # Not: GitHub yoğunluğuna göre 5-15 dakika gecikmeli başlayabilir.
+    - cron: '0 4 * * *'
+  # İstediğin zaman "Actions" sekmesinden elle çalıştırmak için:
+  workflow_dispatch:
+
+# Ajanın depoya dosya kaydedebilmesi için gerekli izin
+permissions:
+  contents: write
+
+jobs:
+  sabah_gorevi:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depo dosyalarini getir
+        uses: actions/checkout@v4
+
+      - name: Python kurulumu
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Gece ajanini calistir
+        run: |
+          python - << 'EOF'
+          import datetime
+          import os
+          import urllib.request
+          import json
+
+          # Türkiye saatini hesapla (UTC+3)
+          tr_saat = datetime.datetime.utcnow() + datetime.timedelta(hours=3)
+          tarih_str = tr_saat.strftime("%d.%m.%Y %H:%M")
+
+          # --- AJANIN GÖREVİ BURADA ---
+          # Örnek: İnternetten güncel bir veri veya kendi belirlediğin bir kontrolü yap
+          durum_mesaji = "Gece ajanı sorunsuz çalıştı ve sistemi kontrol etti."
+          
+          # Örnek bir dış veri çekme (İnternet bağlantısını test eder)
+          try:
+              req = urllib.request.Request(
+                  "https://api.github.com/zen",
+                  headers={"User-Agent": "Gece-Ajani"}
+              )
+              with urllib.request.urlopen(req, timeout=10) as response:
+                  gunun_sozu = response.read().decode("utf-8")
+          except Exception as e:
+              gunun_sozu = f"Dış veri alınamadı ({e})"
+
+          # Raporu oluştur
+          yeni_kayit = (
+              f"## Çalışma Zamanı: {tarih_str} (TSİ)\n"
+              f"- **Durum:** {durum_mesaji}\n"
+              f"- **Günün Notu:** {gunun_sozu}\n\n"
+              f"---\n\n"
+          )
+
+          dosya_adi = "rapor.md"
+          onceki_icerik = ""
+          if os.path.exists(dosya_adi):
+              with open(dosya_adi, "r", encoding="utf-8") as f:
+                  onceki_icerik = f.read()
+
+          # En yeni kaydı en üste ekle
+          with open(dosya_adi, "w", encoding="utf-8") as f:
+              f.write("# Gece Ajanı Raporları\n\n" + yeni_kayit + onceki_icerik.replace("# Gece Ajanı Raporları\n\n", ""))
+
+          print("Rapor başarıyla oluşturuldu:", tarih_str)
+          EOF
+
+      - name: Raporu depoya kaydet
+        run: |
+          git config --global user.name "Gece Ajani Bot"
+          git config --global user.email "bot@users.noreply.github.com"
+          git add rapor.md
+          git commit -m "Gece ajani raporu guncellendi" || echo "Yeni degisiklik yok"
+          git push
